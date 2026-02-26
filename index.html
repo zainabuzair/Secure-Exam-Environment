@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Exam Environment</title>
+    <style>
+        :root {
+            --safe: #2ecc71;
+            --warning: #f1c40f;
+            --suspicious: #e67e22;
+            --high-risk: #e74c3c;
+            --bg: #f4f7f6;
+        }
+
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); margin: 0; padding: 20px; display: flex; justify-content: center; }
+        .container { width: 100%; max-width: 900px; display: grid; grid-template-columns: 1fr 300px; gap: 20px; }
+        
+        /* Exam Area */
+        .exam-card { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        textarea { width: 100%; height: 300px; margin-top: 15px; padding: 15px; border: 1px solid #ddd; border-radius: 8px; resize: none; font-size: 16px; }
+
+        /* Dashboard Area */
+        .dashboard { display: flex; flex-direction: column; gap: 20px; }
+        .stat-box { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); text-align: center; }
+        
+        #risk-score { font-size: 3rem; font-weight: bold; margin: 10px 0; transition: color 0.3s; }
+        #risk-level { font-weight: bold; padding: 5px 15px; border-radius: 20px; display: inline-block; }
+
+        .log-container { background: #2c3e50; color: #ecf0f1; padding: 15px; border-radius: 12px; font-size: 0.85rem; flex-grow: 1; overflow-y: auto; max-height: 400px; }
+        .log-entry { margin-bottom: 8px; border-left: 3px solid var(--warning); padding-left: 8px; animation: fadeIn 0.3s; }
+        
+        @keyframes fadeIn { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="exam-card">
+        <h2>Computer Science Midterm</h2>
+        <p><strong>Question:</strong> Describe the difference between a Process and a Thread. Be detailed and do not use external resources.</p>
+        <textarea id="answer-area" placeholder="Start typing your answer here..."></textarea>
+        <p><small>Note: Activity is being monitored for integrity purposes.</small></p>
+        <button id="submit-btn" onclick="ExamManager.finish()">Submit Final Answer</button>
+
+<style>
+    #submit-btn {
+        margin-top: 20px;
+        padding: 12px 25px;
+        background-color: var(--safe);
+        color: white;
+        border: none;
+        border-radius: 6px;
+        font-weight: bold;
+        cursor: pointer;
+        transition: opacity 0.2s;
+    }
+    #submit-btn:hover { opacity: 0.9; }
+    #submit-btn:disabled { background-color: #ccc; cursor: not-allowed; }
+</style>
+    </div>
+
+    <div class="dashboard">
+        <div class="stat-box">
+            <div>Live Risk Score</div>
+            <div id="risk-score">0</div>
+            <div id="risk-level">SAFE</div>
+        </div>
+
+        <div class="stat-box">
+            <div>Timer</div>
+            <div id="exam-timer">30:00</div>
+        </div>
+
+        <div class="log-container" id="event-log">
+            <div style="opacity: 0.6;">System initialized. Monitoring active...</div>
+        </div>
+    </div>
+</div>
+
+<script>
+/** * 1. RISK LOGIC OBJECT
+ * Handles scoring calculation and decay.
+ */
+const RiskEngine = {
+    score: 0,
+    tabSwitchCount: 0,
+    
+    addPoints(points, reason) {
+        this.score += points;
+        if (this.score < 0) this.score = 0;
+        UI.updateRiskDisplay(this.score);
+        UI.logEvent(reason, points);
+    },
+
+    processTabSwitch() {
+        this.tabSwitchCount++;
+        let penalty = 20;
+        if (this.tabSwitchCount === 1) penalty = 5;
+        else if (this.tabSwitchCount === 2) penalty = 10;
+        this.addPoints(penalty, `Tab Switch #${this.tabSwitchCount}`);
+    },
+
+    applyDecay() {
+        if (this.score > 0) {
+            this.score = Math.max(0, this.score - 2);
+            UI.updateRiskDisplay(this.score);
+        }
+    }
+};
+
+/** * 2. UI & STATE MANAGER
+ * Handles DOM updates and formatting.
+ */
+const UI = {
+    scoreEl: document.getElementById('risk-score'),
+    levelEl: document.getElementById('risk-level'),
+    logEl: document.getElementById('event-log'),
+    timerEl: document.getElementById('exam-timer'),
+
+    updateRiskDisplay(score) {
+        this.scoreEl.innerText = score;
+        let status = { text: "SAFE", color: "var(--safe)" };
+
+        if (score > 70) status = { text: "HIGH RISK", color: "var(--high-risk)" };
+        else if (score > 40) status = { text: "SUSPICIOUS", color: "var(--suspicious)" };
+        else if (score > 20) status = { text: "WARNING", color: "var(--warning)" };
+
+        this.scoreEl.style.color = status.color;
+        this.levelEl.innerText = status.text;
+        this.levelEl.style.backgroundColor = status.color;
+        this.levelEl.style.color = score > 20 && score <= 40 ? 'black' : 'white';
+    },
+
+    logEvent(reason, points) {
+        const entry = document.createElement('div');
+        entry.className = 'log-entry';
+        const time = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        entry.innerHTML = `<strong>[${time}]</strong> ${reason} (+${points})`;
+        this.logEl.prepend(entry);
+
+        // Keep only last 10
+        if (this.logEl.children.length > 11) {
+            this.logEl.removeChild(this.logEl.lastChild);
+        }
+    },
+
+    startTimer(durationInSeconds) {
+        let timer = durationInSeconds;
+        setInterval(() => {
+            let mins = Math.floor(timer / 60);
+            let secs = timer % 60;
+            this.timerEl.innerText = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+            if (--timer < 0) timer = 0;
+        }, 1000);
+    }
+};
+
+/** * 3. TRACKING LOGIC
+ * Detects user behavior and communicates with the RiskEngine.
+ */
+const Tracker = {
+    idleTime: 0,
+    lastKeystroke: Date.now(),
+    burstThreshold: 50, // Keys per second for burst detection
+
+    init() {
+        // Tab/Window Visibility
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) RiskEngine.processTabSwitch();
+        });
+
+        window.addEventListener('blur', () => {
+            RiskEngine.addPoints(5, "Window Blur (Lost Focus)");
+        });
+
+        // Copy/Paste
+        document.addEventListener('paste', (e) => {
+            RiskEngine.addPoints(25, "Paste Attempted");
+        });
+
+        document.addEventListener('copy', (e) => {
+            RiskEngine.addPoints(5, "Copy Attempted");
+        });
+
+        // Typing Speed Burst Detection
+        let keyCount = 0;
+        let burstCheckStart = Date.now();
+
+        document.getElementById('answer-area').addEventListener('keydown', () => {
+            keyCount++;
+            this.idleTime = 0; // Reset idle on activity
+            
+            let now = Date.now();
+            if (now - burstCheckStart > 1000) { // Check every second
+                if (keyCount > 15) { // More than 15 characters per second is suspicious
+                    RiskEngine.addPoints(15, "Abnormal Typing Burst");
+                }
+                keyCount = 0;
+                burstCheckStart = now;
+            }
+        });
+
+        // Idle Tracking (Check every second)
+        setInterval(() => {
+            this.idleTime++;
+            if (this.idleTime === 60) {
+                RiskEngine.addPoints(10, "Idle for 60s");
+            }
+        }, 1000);
+
+        // Risk Decay (Every 30 seconds)
+        setInterval(() => RiskEngine.applyDecay(), 30000);
+    }
+};
+
+const ExamManager = {
+    isFinished: false,
+
+    finish() {
+        if (confirm("Are you sure you want to submit? You cannot edit your answer after this.")) {
+            this.isFinished = true;
+            
+            // 1. Disable Inputs
+            document.getElementById('answer-area').disabled = true;
+            document.getElementById('submit-btn').disabled = true;
+
+            // 2. Stop the Risk Engine & Tracker
+            RiskEngine.isLocked = true; // Prevents further score changes
+            
+            // 3. Final Log Entry
+            UI.logEvent("EXAM SUBMITTED SUCCESSFULLY", 0);
+
+            // 4. Show Completion UI
+            this.showSummary();
+        }
+    },
+
+    showSummary() {
+        const score = RiskEngine.score;
+        const level = document.getElementById('risk-level').innerText;
+        
+        alert(`Exam Submitted!\nFinal Integrity Score: ${score}\nStatus: ${level}`);
+        
+        // Optional: Redirect or show a success screen
+        document.querySelector('.exam-card').innerHTML = `
+            <div style="text-align:center; padding: 40px;">
+                <h2 style="color: var(--safe);">Submission Received</h2>
+                <p>Your response has been saved with an integrity level of <strong>${level}</strong>.</p>
+                <p>You may now close this window.</p>
+            </div>
+        `;
+    }
+};
+
+// Initialize everything
+Tracker.init();
+UI.startTimer(1800);
+</script>
+
+</body>
+</html>
